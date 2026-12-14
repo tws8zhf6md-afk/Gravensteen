@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to Gravensteen</title>
+<style>
+  :root {
+    --blue: #1d4f91;
+    --ink: #1f2a37;
+    --muted: #5b6676;
+    --line: #e3e8ef;
+    --bg: #f5f7fa;
+    --ok: #1e7b4a;
+    --warn: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Helvetica Neue", Arial, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.4;
+  }
+  header {
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .logo a { display: inline-block; }
+  .logo img { height: 48px; display: block; }
+  .logo .logo-fallback {
+    color: var(--blue);
+    font-weight: 700;
+    font-size: 1.1rem;
+    text-decoration: none;
+  }
+  .now {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 48px 24px 64px;
+  }
+  h1 {
+    color: var(--blue);
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 700;
+    margin: 0 0 32px;
+    letter-spacing: -0.01em;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 32px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+  .label {
+    color: var(--blue);
+    font-size: clamp(1.4rem, 3.5vw, 2rem);
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+  .next {
+    font-size: clamp(1.6rem, 4.5vw, 2.6rem);
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0;
+    line-height: 1.25;
+  }
+  .next .tickets { color: var(--ok); }
+  .next.alert { color: var(--warn); }
+  .next .small-note {
+    display: block;
+    font-size: 1.1rem;
+    font-weight: 400;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+  .other {
+    margin-top: 24px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .other h2 {
+    font-size: 0.95rem;
+    color: var(--blue);
+    margin: 0 0 8px;
+    font-weight: 700;
+  }
+  .other ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    columns: 2;
+    column-gap: 24px;
+  }
+  .other li {
+    padding: 3px 0;
+    border-bottom: 1px dotted var(--line);
+    break-inside: avoid;
+  }
+  .other li.current { font-weight: 700; color: var(--ink); }
+  .other li.soldout { color: #98a2b3; }
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.8rem;
+    padding: 24px;
+  }
+  footer a { color: var(--blue); }
+  @media (max-width: 560px) {
+    .other ul { columns: 1; }
+    .card { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <a href="https://historischehuizen.stad.gent/en/castle-counts" target="_blank" rel="noopener">
+      <img src="logo-historische-huizen.jpg" alt="Historische Huizen Gent"
+           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:'Historische Huizen Gent'}))">
+    </a>
+  </div>
+  <div class="now" id="now"></div>
+</header>
+
+<main>
+  <h1>Welcome to Gravensteen</h1>
+
+  <section class="card">
+    <h2 class="label">Next available timeslot</h2>
+    <p class="next" id="next"></p>
+
+    <div class="other">
+      <h2>Other timeslots</h2>
+      <ul id="slots"></ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Tickets: <a href="https://tickets1gravensteen.stad.gent/Exhibitions/Register?ID=20065CD1-7A1D-E911-80DA-901B0E8258A0" target="_blank" rel="noopener">tickets1gravensteen.stad.gent</a>
+</footer>
+
+<script>
+  const CLOSING = 16 * 60 + 40;
+  let SLOTS = [];      // [start, end, tickets] loaded from slots.json
+  let loaded = false;
+
+  const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+
+  function brussels() {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Brussels", day: "2-digit", month: "2-digit", year: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date());
+    const o = {};
+    parts.forEach(p => o[p.type] = p.value);
+    return o;
+  }
+
+  function render() {
+    const b = brussels();
+    document.getElementById("now").textContent =
+      `${b.day}/${b.month}/${b.year} ${b.hour}:${b.minute}`;
+
+    const nowMin = toMin(`${b.hour}:${b.minute}`);
+    const nextEl = document.getElementById("next");
+    nextEl.className = "next";
+    nextEl.textContent = "";
+    const list = document.getElementById("slots");
+    list.innerHTML = "";
+
+    if (!loaded) {
+      nextEl.textContent = "Loading…";
+      return;
+    }
+
+    if (nowMin >= CLOSING) {
+      nextEl.classList.add("alert");
+      nextEl.textContent = "Closed, buy tickets for tomorrow inside.";
+    } else {
+      const nextIdx = SLOTS.findIndex(([s, , n]) => toMin(s) >= nowMin && n > 0);
+      if (nextIdx >= 0) {
+        const [s, e, n] = SLOTS[nextIdx];
+        const span = document.createElement("span");
+        span.className = "tickets";
+        span.textContent = `${s}-${e}  ${n} tickets available`;
+        nextEl.appendChild(span);
+      } else {
+        nextEl.classList.add("alert");
+        nextEl.textContent = "Sold out, no more tickets today.";
+        const note = document.createElement("span");
+        note.className = "small-note";
+        note.textContent = "Buy tickets for tomorrow inside.";
+        nextEl.appendChild(note);
+      }
+    }
+
+    const nextIdxForList = SLOTS.findIndex(([s, , n]) => toMin(s) >= nowMin && n > 0);
+    SLOTS.forEach(([s, e, n], i) => {
+      const li = document.createElement("li");
+      if (i === nextIdxForList) li.classList.add("current");
+      if (n === 0) li.classList.add("soldout");
+      li.textContent = `${s}-${e}  ${n > 0 ? n + " tickets available" : "Sold out"}`;
+      list.appendChild(li);
+    });
+  }
+
+  // Data is kept up to date by the GitHub Action every 5 minutes (slots.json).
+  // The page re-reads that file every minute so changes show up quickly.
+  async function load() {
+    let data = null;
+    try {
+      const r = await fetch("slots.json", { cache: "no-store" });
+      if (r.ok) data = await r.json();
+    } catch (err) { /* keep last good data */ }
+    if (data && data.slots) {
+      SLOTS = data.slots.map(s => [s.start, s.end, s.tickets]);
+      loaded = true;
+    } else if (!loaded) {
+      document.getElementById("next").textContent = "Tickets unavailable right now.";
+    }
+    render();
+  }
+
+  load();
+  setInterval(load, 60 * 1000);
+  setInterval(render, 1000);
+</script>
+</body>
+</html>
